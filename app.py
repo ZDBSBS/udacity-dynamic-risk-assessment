@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 import json
 import os
 import subprocess
@@ -17,11 +17,16 @@ output_model_path = os.path.join(config['output_model_path'])
 
 
 ####################### Prediction Endpoint
-@app.route("/prediction", methods=['POST', 'OPTIONS'])
+@app.route("/prediction", methods=["POST", "OPTIONS"])
 def predict():
-    # call the prediction function you created in Step 3
-    predictions = diagnostics.model_predictions()
-    return jsonify(predictions), 200
+    payload = request.get_json(silent=True) or {}
+    filepath = payload.get("filepath")
+
+    if not filepath:
+        return jsonify({"error": "missing filepath"}), 200
+
+    preds = diagnostics.model_predictions(filepath=filepath)
+    return jsonify(preds), 200
 
 
 ####################### Scoring Endpoint
@@ -50,17 +55,16 @@ def summarystats():
 ####################### Diagnostics Endpoint
 @app.route("/diagnostics", methods=['GET', 'OPTIONS'])
 def diagnostics_endpoint():
-    # check timing and percent NA values
+    # check timing, percent NA values, and dependency status
 
     timings = diagnostics.execution_time()
     missing = diagnostics.missing_data()
-
-    # dependency check prints to console
-    diagnostics.outdated_packages_list()
+    outdated_packages = diagnostics.outdated_packages_list()
 
     return jsonify({
-        'timing': timings,
-        'missing_data': missing
+        "timing": timings,
+        "missing_data": missing,
+        "dependency_check": outdated_packages
     }), 200
 
 

@@ -6,7 +6,7 @@ import json
 import pickle
 import subprocess
 
-##################Load config.json and get environment variables
+################## Load config.json and get environment variables
 with open('config.json','r') as f:
     config = json.load(f)
 
@@ -15,32 +15,29 @@ test_data_path = os.path.join(config['test_data_path'])
 prod_deployment_path = os.path.join(config['prod_deployment_path'])
 
 
-##################Function to get model predictions
-def model_predictions():
-    # read the deployed model and a test dataset, calculate predictions
-    # return value should be a list containing all predictions
-
-    model_file = os.path.join(prod_deployment_path, 'trainedmodel.pkl')
-    with open(model_file, 'rb') as f:
+################## Function to get model predictions
+def model_predictions(filepath=None, df=None):
+    # Load deployed model
+    model_path = os.path.join(prod_deployment_path, 'trainedmodel.pkl')
+    with open(model_path, 'rb') as f:
         model = pickle.load(f)
 
-    test_data_file = os.path.join(test_data_path, 'testdata.csv')
-    test_df = pd.read_csv(test_data_file)
+    # Load data
+    if df is None:
+        if not filepath:
+            raise ValueError("No input data provided for prediction.")
+        df = pd.read_csv(filepath)
 
-    X_test = test_df[['lastmonth_activity',
-                      'lastyear_activity',
-                      'number_of_employees']]
+    # Select features
+    X = df[['lastmonth_activity', 'lastyear_activity', 'number_of_employees']]
 
-    predictions = model.predict(X_test)
+    # Predict and return list
+    preds = model.predict(X)
+    return preds.tolist()
 
-    return predictions.tolist()
 
-
-##################Function to get summary statistics
+################## Function to get summary statistics
 def dataframe_summary():
-    # calculate summary statistics here
-    # return value should be a list containing all summary statistics
-
     data_file = os.path.join(dataset_csv_path, 'finaldata.csv')
     df = pd.read_csv(data_file)
 
@@ -53,23 +50,17 @@ def dataframe_summary():
     return means + medians + stds
 
 
-##################Function to check missing data
+################## Function to check missing data
 def missing_data():
-    # calculate the percent of missing values for each column
-
     data_file = os.path.join(dataset_csv_path, 'finaldata.csv')
     df = pd.read_csv(data_file)
 
     missing_percentages = (df.isna().mean() * 100).tolist()
-
     return missing_percentages
 
 
-##################Function to get timings
+################## Function to get timings
 def execution_time():
-    # calculate timing of training.py and ingestion.py
-    # return a list of 2 timing values in seconds
-
     start = time.time()
     subprocess.run(['python', 'ingestion.py'], stdout=subprocess.DEVNULL)
     ingestion_time = time.time() - start
@@ -81,22 +72,20 @@ def execution_time():
     return [ingestion_time, training_time]
 
 
-##################Function to check dependencies
+################## Function to check dependencies
 def outdated_packages_list():
-    # get a list of outdated packages
-
     result = subprocess.run(
-        ['pip', 'list', '--outdated'],
+        ["pip", "list", "--outdated", "--format=json"],
         capture_output=True,
-        text=True
+        text=True,
+        check=True
     )
-
-    print(result.stdout)
-
-
-if __name__ == '__main__':
-    model_predictions()
-    dataframe_summary()
-    missing_data()
-    execution_time()
-    outdated_packages_list()
+    packages = json.loads(result.stdout)
+    return [
+        {
+            "package": p["name"],
+            "current_version": p["version"],
+            "latest_version": p["latest_version"]
+        }
+        for p in packages
+    ]
